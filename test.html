@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grammar parser test</title>
+<style>
+  body { font: 14px/1.5 Consolas, monospace; margin: 24px; max-width: 1100px; }
+  pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Grammar parser test</h1>
+<p>Open with <code>?mode=tags</code> to list the part of speech of each word.</p>
+<pre id="report">running...</pre>
+
+<!-- The sample with the answer key. <s> subject, <v> main verb, <c> conjunction. -->
+<script type="text/plain" id="sample">
+<s>H-DIPP</s> <v>pays</v> reviewers without a ground truth to check a review against~\cite{srinivasan2021auctions}. For each paper, <s>three reviewers</s> <v>score</v> a paper on $T$ criteria. Then, <s>each reviewer</s> <v>predicts</v> a second reviewer's scores, <v>sees</v> a third's, <c>and</c> <v>predicts</v> again. <s>Each reviewer</s> <v>earns</v> payment for how well these predictions match the second's scores (expert payment) <c>and</c> for how much a peer's prediction of that reviewer's own scores improves <c>once</c> the peer sees a third's scores (target payment). <c>If</c> the venue tunes weights properly, <s>full effort <c>and</c> honest review reporting</s> <v>form</v> a strict equilibrium that pays more than the equilibrium in which nobody reads the paper.
+
+However, <s>we</s> <v>reason</v> <c>that</c> H-DIPP does not work against the flood for two reasons: first, <c>that</c> LLM reviews tend to be more similar than human reviews, <c>and</c> H-DIPP rewards similarity, <c>and</c> second, <s>we</s> <v>do not want</v> to ask overworked reviewers to commit to a second post-review scoring phase. Furthermore, <s>LLM reviews</s> <v>cluster</v> on weak-accept scores~\cite{sharma2026llms}, <c>and</c> <s>we</s> <v>test</v> <c>whether</c> H-DIPP rewards that clustering as well.
+
+In H-DIPP, <s>the target payment</s> <v>is</v> a conditional mutual information between reviewers' scores, <c>so</c> <s>H-DIPP</s> <v>pays</v> for scores that predict one another. <s>These scores</s> <v>are</v> the careful scores -- <s>each</s> <v>comes</v> from reviewer effort <c>and</c> a common prior <c>and</c> <s>scores</s> <v>are</v> conditionally independent across criteria. In contrast, <s>a language model's scores</s> <v>are generated</v> with little effort <c>and</c> likely <v>achieve</v> greater uniformity, particularly <c>if</c> reviewers use the same LLM~\cite{baumann2026stop}. <s>We</s> <v>show</v> <c>that</c> this implicit collusion alone makes H-DIPP unusable.
+
+<s>We</s> <v>test</v> this claim in a small model (Appendix~\ref{app:hdipp}). <s>A paper</s> <v>has</v> a surface <c>and</c> a substance, <c>and</c> <s>a review</s> <v>scores</v> each on four points: strong reject, weak reject, weak accept, <c>and</c> strong accept. <s>We</s> <v>fit</v> the careful review to the 46,747 reviews of ICLR 2025: <s>it</s> <v>costs</v> 1, <s>its substance score</s> <v>falls</v> on the paper's true side of the line between reject <c>and</c> accept 78\% of the time, <c>and</c> <s>two careful reviews of one paper</s> <v>give</v> the same score 40\% of the time. <s>The cost of a careful review</s> <v>is</v> the unit for every cost <c>and</c> payment in this section. <s>An LLM review</s> <v>costs</v> 0.05 <c>and</c> <v>reports</v> the scores of one language model, <c>and</c> <s>we</s> <v>set</v> by hand the two numbers that describe those scores. With probability 0.16, the \emph{compression}, <s>the model</s> <v>gives</v> weak accept whatever the paper is <c>and</c> otherwise <v>scores</v> <c>as</c> a careful review does, <c>so</c> <s>an LLM review</s> <v>falls</v> on the true side 71\% of the time. With probability 0.7, the \emph{echo}, <s>an LLM review</s> <v>repeats</v> the model's one score for the paper <c>and</c> otherwise <v>draws</v> a fresh one, <c>so</c> <s>two LLM reviews</s> <v>agree</v> 69\% of the time. <s>The venue</s> <v>sets</v> its weights before the flood, 10\% above the lowest weights that make careful review a best response among the ways to review in our model. <s>A careful reviewer</s> still <v>gains</v> 0.016 on a payment of 1.10 by moving some substance scores toward the surface score.
+
+<s>H-DIPP</s> <v>pays</v> a review most <c>when</c> the review that it is paired with is of its own kind. <c>When</c> a quarter of the reviews are LLM reviews, <s>a pair of LLM reviews</s> <v>expects</v> 4.136 each, a pair of careful reviews 1.157 each, <c>and</c> each review of a mixed pair 0.557 (Table~\ref{tab:pairs}). <s>A careful review</s> <v>meets</v> its own kind less often <c>as</c> the LLM share rises, <c>and</c> from a share of 11.3\% <s>H-DIPP</s> <v>pays</v> it less than an LLM review; <s>Pangram's estimate for ICLR 2026</s> <v>is</v> 21\%. <s>No multiple of the weights</s> <v>restores</v> careful review above that share, <c>because</c> a multiple raises every payment alike. <s>Weights reset for a known share</s> <v>exist</v>, <c>but</c> at a share of 21\% <s>they</s> <v>pay</v> a careful review 1.10 on average with a standard deviation of 5{,}459. <s>That spread</s> <v>rests</v> on our assumption <c>that</c> an LLM review scores the surface <c>as</c> a careful review does (Appendix~\ref{app:hdipp}).
+</script>
+
+<!-- A second sample with no answer key, to check the rules on text they were not written for. -->
+<script type="text/plain" id="holdout">
+Large machine learning conferences now receive tens of thousands of submissions, and a measurable share of their reviews is written or substantially modified by large language models \citep{liang2024monitoring}. Venues have started to respond on the author side. IJCAI--ECAI 2026 introduced a USD 100 charge per submission \citep{ijcai2026cfp}, several conferences cap submissions per author \citep{cao2025dissecting}, and nominal fees are discussed as a defence against automated submission pipelines \citep{shan2026position}. On the reviewer side, ICML 2026 desk-rejected 497 submissions whose reciprocal reviewers had broken an agreed no-LLM reviewing policy \citep{icml2026violations}, and ICLR announced penalties for low-quality LLM-generated reviews \citep{iclr2025response}.
+
+The two responses address two halves of one problem. A paper that is submitted in the hope of getting past a weak review, and not because it contributes anything, is now nearly free to produce; we call such a paper \emph{mass-produced}. A review that forwards the output of a language model without critical analysis costs its writer almost nothing; we call such a review \emph{low effort}. A submission fee is a screening device, and it screens only if the price weighs more heavily on the papers a venue wants to discourage, a condition known as single crossing \citep{spence1973job}. Whether that condition holds depends on how papers are read: under careful review a mass-produced paper is rarely accepted and a small price removes it, and under low-effort review it is accepted about as often as real work and a price that deters it deters everyone. So a price on authors needs careful reviews, and once a low-effort review is cheap a careful one has to be paid for.
+
+Who is there to be paid differs across venues, and our results turn on that difference. A journal's editor invites reviewers from a pool that does not grow when submissions do, and an invited reviewer has nothing at stake in the cycle. A conference with reciprocal review draws its reviewers from the groups that submit, so review supply grows with submissions and a reviewer has its own paper at stake. We show that a journal runs short of reviewer time and a conference runs short of reviewer care, and that each needs its own instrument.
+</script>
+
+<!-- A third sample, read once after the rules were fixed. Do not tune the rules on it. -->
+<script type="text/plain" id="holdout2">
+\paragraph{The form of the stake.} The conference's recovery result is for a bond that covers every fine. A venue may prefer to fine against the refund of the deposit, which asks a group to post nothing more. Section~\ref{sec:refundstake} gives the cost when each fine is small enough always to be collected: a group's stake is then its deposit times its own acceptance probability, so it is smallest for a mass producer, and it shrinks for honest groups in a flood. We do not derive larger fines that are collected only up to the refund, and several of these conclusions change under them.
+
+\paragraph{What the model does not price.} Authors and reviewers in the model care only about expected payoffs and can post any sum. A bond of $0.6$ of the value of an acceptance is a large amount to hold per paper, and the contracts that make even a flood's own reviews careful ask for more than the value of an acceptance in advance. Reviewers who dislike risk would also rank the designs differently from the model: a reward on every audited review spreads pay least, and a rarely collected fine spreads it most.
+
+\paragraph{Who audits.} An audit is a check by a person, at a cost per review. The model does not say who that person is or how the pool of such people grows with volume. In a conference the number of audits grows with submissions as the number of reviews does, and the money to pay for them grows as well; whether the people do is outside the model.
+
+Cheap papers and cheap reviews are one problem with two halves, and a price on authors addresses only the first. A deposit keeps mass-produced papers out when enough reviews are careful, and it cannot make a review careful. Careful review has to be paid for, and how depends on who reviews. A journal's reviewers are a fixed pool with nothing at stake: care can be bought there with a reward, but only while volume stays near its healthy level, so the journal needs a price on volume as well. A conference's reviewers are its submitters: there is never a shortage of reviews, only of careful ones, and a duty to review that is audited against a bond buys care and prices volume at once. In neither venue does a flood pay for the review a healthy venue needs. Honest authors and reviewers pay for that, and what the flood pays for is the audit of its own papers.
+</script>
+
+<!-- A fourth sample, read once after the last rule change. Do not tune the rules on it. -->
+<script type="text/plain" id="holdout3">
+\paragraph{Co-evolution of research and review.} \citet{liu2026winning} study a two-population evolutionary game in which authors choose between acceptance-oriented and exploratory research and reviewers between proxy and careful assessment. They show bistability and derive thresholds for audits and for rewards to careful review. Their baseline model has no fee, cap or other author-side price, gives each author a single submission opportunity, and treats the venue's levers as parameters. \citet{you2026preventing} identify two forces, verification pressure and signal shrinkage, that push evaluation toward proxies. We add a third strategy on each side to separate mass-produced papers and low-effort reviews from their older analogues, the option not to submit, a choice of volume, price instruments, and two kinds of reviewer.
+
+\paragraph{Submission fees and screening.} \citet{cotton2013submission} compares fees with delays as ways to discourage weak submissions, and \citet{barbos2012project} shows that a fee can lower the quality of accepted projects when the evaluator relaxes standards in response. \citet{azrieli2024temporary} shows that temporarily excluding rejected applicants deters low-quality entry in repeated noisy contests, with a deterrent that scales with the prize. \citet{tiokhin2021honest} apply costly-signaling theory to publishing and argue that submission costs can sustain honest self-selection. In these papers the accuracy of evaluation is a primitive. In ours it depends on whether care is paid for. \citet{shan2026position} describe an attack in which automated agents flood a venue to inflate the submission count, and discuss nominal fees and staged review among the possible responses.
+
+\paragraph{Peer review as a system.} \citet{zhang2022system} model a venue that commits to an acceptance policy facing authors who choose whether to resubmit, and show how review noise drives resubmission and review burden. \citet{srinivasan2021auctions} propose an auction for review slots whose revenue funds a peer-prediction mechanism for reviewers. Our deposit is a simpler price than their auction, and our reviewer payment does not rest on peer prediction. \citet{su2021you} elicits authors' rankings of their own papers, a complementary source of information that we do not model.
+
+\paragraph{Paying for review quality.} Peer prediction rewards reviewers without ground truth \citep{miller2005eliciting}, and can backfire when a cheap signal is available that reviewers can coordinate on \citep{gao2016incentivizing}; \citet{lu2024eliciting} extend peer prediction to review text. \citet{kim2025position} argue for author feedback and reviewer rewards. Pay in our model never depends on agreement among reviewers, and it asks nothing of a reviewer after the review. It depends on an audit of the claims a review makes, so a careful reviewer is not paid less for an unusual view. LLM-written reviews are documented at scale \citep{liang2024monitoring} and are more similar to one another than human reviews \citep{baumann2026stop}, an instance of algorithmic monoculture \citep{kleinberg2021algorithmic}; a payment for agreement would reward exactly that similarity.
+</script>
+
+<!-- A fifth sample (the model section), read once after the last rule change. -->
+<script type="text/plain" id="holdout4">
+Costs satisfy $c_\sE>c_\sA>c_\sM\ge 0$, and $\nu\le N$ are positive integers. Strategy $s$ has volume $n_s$ and paper type $i(s)\in\{\sE,\sA,\sM\}$, with $n_\sO=0$. The share of units on $s$ is $x_s$. The load $\ell(x)=\sum_s n_s x_s$ is the number of papers per unit, and it equals 1 when every unit plays $\sE$. A mass-produced paper has no social value.
+
+Each paper receives $r$ reviews. A review is written in one of three modes: careful ($\sC$), surface ($\sS$), or low effort ($\sL$). A review written with an LLM used critically counts as careful. A type-$i$ paper reviewed in mode $j$ is recommended with probability $p_{ij}\in[0,1)$. One of its reviews, drawn at random, decides. Given the review mix $y$, the share of reviews written in each mode, the raw acceptance probability of a type-$i$ paper is $\Praw_i(y)=\sum_j y_j p_{ij}$. Reviews alone set acceptance.
+
+Each reviewer has an \emph{own load} $\lambda$: the reviews it owes, in units of the $r$ reviews that one paper needs. A conscientious reviewer writes every review carefully, at any own load. A strategic reviewer chooses its mode. Before any incentive, a mode-$j$ review pays it $b_j-k_j\lambda$, where $b_j$ is the private return to the review and $k_j$ its time cost per unit of own load, with $k_\sC>k_\sS>k_\sL\ge 0$. A reviewer's time is limited, so care costs more at a higher own load. Reviewers choose effort only: no reviewer misreports.
+
+\paragraph{The journal, $\vJ$.} The editor draws on a fixed pool of invited reviewers, a separate unit mass that does not grow with submissions. Reviews are spread evenly over the pool, so every reviewer's own load is the venue's load: $\lambda=\ell(x)$. With $z$ the mix of modes among strategic reviewers, the review mix is $y=\theta e_\sC+(1-\theta)z$. Authors do not review, so an author's payoff is its payoff from papers, $\pi^A_s$ below. An invited reviewer has nothing at stake in the cycle. The state is $(x,z)$. A flood raises the own load of every reviewer in the pool.
+</script>
+
+<!-- The same wrapped files that the extension loads. -->
+<script src="vendor/compromise.js"></script>
+<script src="vendor/wink-nlp.js"></script>
+<script src="vendor/wink-model.js"></script>
+<script src="grammar.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // Reads the tagged sample. Returns the LaTeX source and the answer key as one kind per character.
+  function parseKey(tagged) {
+    var src = '', kind = [], spans = [], stack = [];
+    var i = 0;
+    while (i < tagged.length) {
+      var m = /^<(\/?)([svc])>/.exec(tagged.slice(i, i + 4));
+      if (m) {
+        if (m[1]) { var open = stack.pop(); spans.push({ kind: open.kind, from: open.from, to: src.length }); }
+        else stack.push({ kind: m[2], from: src.length });
+        i += m[0].length;
+        continue;
+      }
+      src += tagged[i];
+      kind.push(stack.length ? stack[stack.length - 1].kind : '');
+      i += 1;
+    }
+    spans.sort(function (a, b) { return a.from - b.from; });
+    return { src: src, kind: kind, spans: spans };
+  }
+
+  // Replaces LaTeX with spaces and keeps the length. The extension does this with Overleaf's syntax tree.
+  function mask(src) {
+    function blank(m) { return m.replace(/[^\n]/g, ' '); }
+    // Inline math and a textual citation act as a noun: "Xxxx". The parser never colors it.
+    function noun(m) { return 'X' + new Array(m.length).join('x'); }
+    return src
+      .replace(/\\(?:citet|citeauthor|textcite)\*?\{[^}]*\}/g, noun)
+      .replace(/\\(?:cite[a-z]*|[a-zA-Z]*ref|label)\{[^}]*\}/g, blank)
+      .replace(/\$[^$]*\$/g, noun)
+      .replace(/\\[a-zA-Z]+/g, blank)
+      .replace(/\\%/g, ' %')
+      .replace(/\{,\}/g, '   ')
+      .replace(/[{}~]/g, ' ');
+  }
+
+  var WORD = /[A-Za-z0-9%]+(?:[-'’.][A-Za-z0-9]+)*(?:['’]s?)?/g;
+
+  function wordsOf(text) {
+    var out = [], m;
+    WORD.lastIndex = 0;
+    while ((m = WORD.exec(text))) out.push({ from: m.index, to: m.index + m[0].length });
+    return out;
+  }
+
+  function sentencesOf(text) {
+    var out = [], start = 0, re = /[.!?](?=\s)|\n\s*\n/g, m;
+    while ((m = re.exec(text))) { out.push({ from: start, to: m.index + 1 }); start = m.index + 1; }
+    if (start < text.length) out.push({ from: start, to: text.length });
+    return out;
+  }
+
+  var LABEL = { s: 'S', v: 'V', c: 'C' };
+
+  function show(src, words, kindAt, from, to) {
+    var out = '', cur = '', pos = from;
+    words.forEach(function (w) {
+      if (w.from < from || w.from >= to) return;
+      var k = kindAt[w.from] || '';
+      var gap = src.slice(pos, w.from);
+      if (k !== cur) {
+        if (cur) out += ']';
+        out += gap;
+        if (k) out += '[' + LABEL[k] + ' ';
+        cur = k;
+      } else out += gap;
+      out += src.slice(w.from, w.to);
+      pos = w.to;
+    });
+    if (cur) out += ']';
+    out += src.slice(pos, to);
+    return out.replace(/\s+/g, ' ').trim();
+  }
+
+  function score(key, masked, backend) {
+    var marks = OLGrammar.analyze(masked, backend);
+    var pred = [];
+    var code = { subject: 's', verb: 'v', conj: 'c' };
+    marks.forEach(function (mk) {
+      if (!code[mk.kind]) return;
+      for (var i = mk.from; i < mk.to; i++) pred[i] = code[mk.kind];
+    });
+    var words = wordsOf(masked);
+    function wordsIn(span, kind) {
+      return words.filter(function (w) { return w.from >= span.from && w.from < span.to && key.kind[w.from] === kind; });
+    }
+    function exact(span) {
+      var inside = wordsIn(span, span.kind);
+      if (!inside.length) return false;
+      for (var i = 0; i < inside.length; i++) if (pred[inside[i].from] !== span.kind) return false;
+      var firstIdx = words.indexOf(inside[0]), lastIdx = words.indexOf(inside[inside.length - 1]);
+      var before = words[firstIdx - 1], after = words[lastIdx + 1];
+      if (before && pred[before.from] === span.kind && key.kind[before.from] !== span.kind) return false;
+      if (after && pred[after.from] === span.kind && key.kind[after.from] !== span.kind) return false;
+      return true;
+    }
+    var lastSubject = null, clauses = 0, clausesRight = 0, verbs = 0, verbsRight = 0, subjects = 0, subjectsRight = 0;
+    key.spans.forEach(function (sp) {
+      if (sp.kind === 's') { lastSubject = sp; subjects += 1; if (exact(sp)) subjectsRight += 1; }
+      if (sp.kind === 'v') {
+        verbs += 1; clauses += 1;
+        var ok = exact(sp);
+        if (ok) verbsRight += 1;
+        if (ok && lastSubject && exact(lastSubject)) clausesRight += 1;
+      }
+    });
+    var extra = { s: 0, v: 0, c: 0 }, hit = { c: 0 }, goldC = 0, predC = 0;
+    words.forEach(function (w) {
+      var g = key.kind[w.from] || '', p = pred[w.from] || '';
+      if (p && p !== g) extra[p] += 1;
+      if (g === 'c') goldC += 1;
+      if (p === 'c') predC += 1;
+      if (g === 'c' && p === 'c') hit.c += 1;
+    });
+    var lines = [];
+    lines.push('=== ' + backend + ' ===');
+    lines.push('clauses with subject and verb right: ' + clausesRight + ' / ' + clauses + ' (' + Math.round(100 * clausesRight / clauses) + '%)');
+    lines.push('verbs right: ' + verbsRight + ' / ' + verbs + '   subjects right: ' + subjectsRight + ' / ' + subjects);
+    lines.push('wrong extra words: subject ' + extra.s + ', verb ' + extra.v + ', conjunction ' + extra.c);
+    lines.push('conjunctions found: ' + hit.c + ' of ' + goldC + ' in the key; the parser marked ' + predC);
+    lines.push('');
+    var sentences = sentencesOf(key.src);
+    var bad = 0;
+    sentences.forEach(function (s, n) {
+      var gold = show(key.src, words, key.kind, s.from, s.to);
+      var got = show(key.src, words, pred, s.from, s.to);
+      if (gold !== got) { bad += 1; lines.push('#' + (n + 1) + ' KEY:    ' + gold); lines.push('#' + (n + 1) + ' PARSER: ' + got); lines.push(''); }
+    });
+    lines.push('sentences that differ from the key: ' + bad + ' of ' + sentences.length);
+    lines.push('');
+    return lines.join('\n');
+  }
+
+  function tags(masked, backend) {
+    var words = OLGrammar.tokenize(masked, backend);
+    var lines = ['=== ' + backend + ' tags ==='], line = '', sent = 0;
+    words.forEach(function (w) {
+      if (w.sent !== sent) { lines.push(line); line = ''; sent = w.sent; }
+      line += (w.punctBefore ? '| ' : '') + w.text + '/' + w.pos + ' ';
+    });
+    lines.push(line, '');
+    return lines.join('\n');
+  }
+
+  window.runTest = function () {
+    var report = document.getElementById('report');
+    var out = '';
+    try {
+      var key = parseKey(document.getElementById('sample').textContent.replace(/^\s+|\s+$/g, ''));
+      var masked = mask(key.src);
+      if (masked.length !== key.src.length) throw new Error('the mask changed the length');
+      var mode = (/mode=(\w+)/.exec(location.search) || [])[1] || 'score';
+      if (mode === 'holdout' || mode === 'holdout2' || mode === 'holdout3' || mode === 'holdout4' || mode === 'holdtags') {
+        // No answer key here: print what the combined parser marks, for a person to judge.
+        var hsrc = document.getElementById(mode === 'holdtags' ? 'holdout' : mode).textContent.replace(/^\s+|\s+$/g, '');
+        var hmask = mask(hsrc);
+        if (mode === 'holdtags') out += tags(hmask, 'both');
+        var hpred = [];
+        var hcode = { subject: 's', verb: 'v', conj: 'c' };
+        OLGrammar.analyze(hmask, 'both').forEach(function (mk) {
+          if (hcode[mk.kind]) for (var i = mk.from; i < mk.to; i++) hpred[i] = hcode[mk.kind];
+        });
+        var hwords = wordsOf(hmask);
+        sentencesOf(hsrc).forEach(function (s, n) { out += '#' + (n + 1) + ' ' + show(hsrc, hwords, hpred, s.from, s.to) + '\n\n'; });
+        var hm = '@@' + 'REPORT';
+        report.textContent = hm + '-START@@\n' + out + hm + '-END@@';
+        return;
+      }
+      ['wink', 'compromise', 'both'].forEach(function (backend) {
+        try {
+          var t0 = performance.now();
+          out += mode === 'tags' ? tags(masked, backend) : score(key, masked, backend);
+          out += '(' + backend + ' took ' + Math.round(performance.now() - t0) + ' ms for ' + masked.length + ' characters)\n\n';
+        } catch (e) { out += '=== ' + backend + ' FAILED: ' + (e && e.stack || e) + '\n\n'; }
+      });
+    } catch (e) { out = 'FAILED: ' + (e && e.stack || e); }
+    var mark = '@@' + 'REPORT';
+    report.textContent = mark + '-START@@\n' + out + mark + '-END@@';
+  };
+  window.runTest();
+})();
+</script>
+</body>
+</html>

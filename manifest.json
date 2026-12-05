@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Overleaf Grammar Colors",
+  "version": "0.1.0",
+  "description": "Colors the subject, the main verb, the conjunctions, and the punctuation of English prose in the Overleaf editor. Runs in the browser only.",
+  "content_scripts": [
+    {
+      "matches": ["https://www.overleaf.com/project/*"],
+      "js": [
+        "vendor/compromise.js",
+        "vendor/wink-nlp.js",
+        "vendor/wink-model.js",
+        "grammar.js",
+        "highlight.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ]
+}

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plugin test</title>
+<style>
+  body { font: 14px/1.5 Consolas, monospace; margin: 24px; max-width: 1100px; }
+  pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Plugin test</h1>
+<p>This page runs highlight.js against a stand-in for Overleaf's editor. It checks the masking, the paragraph search, and the positions of the marks. It cannot check Overleaf's real syntax tree.</p>
+<pre id="report">running...</pre>
+
+<script type="text/plain" id="source">
+\documentclass{article}
+\usepackage{amsmath}
+The preamble holds this sentence, and the plugin must skip it.
+\begin{document}
+\section{Results that show scores}
+% A comment says that the model fails, and nobody reads it.
+H-DIPP pays reviewers without a ground truth to check a review against~\cite{srinivasan2021auctions}. For each paper, three reviewers score a paper on $T$ criteria. Then, each reviewer predicts a second reviewer's scores, sees a third's, and predicts again.
+
+With probability 0.16, the \emph{compression}, the model gives weak accept whatever the paper is and otherwise scores as a careful review does, so an LLM review falls on the true side 71\% of the time. Weights reset for a known share exist, but at a share of 21\% they pay a careful review 1.10 on average with a standard deviation of 5{,}459.
+
+\citet{liu2026winning} study a game \vspace{1em} with two populations, and \todo{we fix this claim} $x$ converges.
+\end{document}
+</script>
+
+<script src="vendor/compromise.js"></script>
+<script src="vendor/wink-nlp.js"></script>
+<script src="vendor/wink-model.js"></script>
+<script src="grammar.js"></script>
+<script src="highlight.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // ---- a stand-in for Overleaf's LaTeX syntax tree, with the same node names
+
+  var KNOWN = {
+    documentclass: 'DocumentClass', usepackage: 'UsePackage', section: 'SectioningCommand',
+    cite: 'Cite', citep: 'Cite', citet: 'Cite', ref: 'Ref', label: 'Label', emph: 'EmphasisCommand'
+  };
+
+  function parse(src) {
+    var pos = 0;
+    function node(name, from, to, children) { return { name: name, from: from, to: to, children: children || [] }; }
+    function group(argName) {
+      var start = pos;
+      pos += 1;
+      var kids = [node('OpenBrace', start, start + 1)].concat(seq(true));
+      kids.push(node('CloseBrace', pos, pos + 1));
+      pos += 1;
+      return node(argName, start, pos, kids);
+    }
+    function seq(inBraces) {
+      var out = [];
+      while (pos < src.length) {
+        var ch = src[pos], start = pos, m;
+        if (ch === '}') { if (inBraces) return out; pos += 1; continue; }
+        if (ch === '%') { var eol = src.indexOf('\n', pos); pos = eol === -1 ? src.length : eol + 1; out.push(node('Comment', start, pos)); continue; }
+        if (ch === '\\') {
+          m = /^\\([a-zA-Z]+)\*?/.exec(src.slice(pos, pos + 40));
+          if (!m) { pos += 2; out.push(node('CtrlSym', start, pos)); continue; }
+          pos += m[0].length;
+          var kids = [node('CtrlSeq', start, pos)];
+          if (m[1] === 'begin' || m[1] === 'end') { kids.push(group('EnvNameGroup')); out.push(node(m[1] === 'begin' ? 'BeginEnv' : 'EndEnv', start, pos, kids)); continue; }
+          while (src[pos] === '{') kids.push(group('TextArgument'));
+          out.push(node(KNOWN[m[1]] || 'UnknownCommand', start, pos, kids));
+          continue;
+        }
+        if (ch === '$') { var close = src.indexOf('$', pos + 1); pos = close + 1; out.push(node('DollarMath', start, pos)); continue; }
+        if (ch === '{') { out.push(group('Group')); continue; }
+        if (ch === '~') { pos += 1; out.push(node('Tilde', start, pos)); continue; }
+        if (/\s/.test(ch)) { pos += 1; continue; }
+        while (pos < src.length && !/[\\{}\[\]$&~#%\t\n]/.test(src[pos])) pos += 1;
+        if (pos === start) pos += 1;
+        out.push(node('Normal', start, pos));
+      }
+      return out;
+    }
+    var root = node('LaTeX', 0, src.length, seq(false));
+    function link(n, parent) { n.parent = parent; n.children.forEach(function (c) { link(c, n); }); }
+    link(root, null);
+    return {
+      topNode: root,
+      iterate: function (spec) {
+        (function walk(n) {
+          if (n.to <= spec.from || n.from >= spec.to) return;
+          var ref = { name: n.name, from: n.from, to: n.to, node: n, type: { is: function (x) { return x === n.name; } } };
+          if (spec.enter(ref) === false) return;
+          n.children.forEach(walk);
+        })(root);
+      }
+    };
+  }
+
+  // ---- a stand-in for the CodeMirror objects that Overleaf hands over
+
+  var fakeCodeMirror = {
+    Decoration: {
+      none: { ranges: [] },
+      mark: function (spec) { return { range: function (from, to) { return { from: from, to: to, cls: spec.class }; } }; },
+      set: function (ranges) { return { ranges: ranges.slice().sort(function (a, b) { return a.from - b.from; }) }; }
+    },
+    ViewPlugin: { define: function (create, spec) { return { create: create, spec: spec }; } },
+    EditorView: { baseTheme: function (rules) { return { theme: rules }; } },
+    syntaxTree: function (state) { return state.tree; }
+  };
+
+  // The test's own mask, written with regular expressions. The plugin must agree with it.
+  function mask(src) {
+    function blank(m) { return m.replace(/[^\n]/g, ' '); }
+    function noun(m) { return 'X' + new Array(m.length).join('x'); }
+    return src
+      .replace(/\\(?:citet|citeauthor|textcite)\*?\{[^}]*\}/g, noun)
+      .replace(/\\(?:cite[a-z]*|[a-zA-Z]*ref|label)\{[^}]*\}/g, blank)
+      .replace(/\$[^$]*\$/g, noun)
+      .replace(/\\vspace\{[^}]*\}/g, blank)
+      .replace(/\\[a-zA-Z]+/g, blank)
+      .replace(/\\%/g, ' %')
+      .replace(/\{,\}/g, '   ')
+      .replace(/[{}~]/g, ' ');
+  }
+
+  var LABEL = { 'olg-subject': 'S', 'olg-verb': 'V', 'olg-conj': 'C', 'olg-punct': 'P' };
+
+  function show(src, ranges) {
+    var out = '', pos = 0;
+    ranges.forEach(function (r) {
+      out += src.slice(pos, r.from) + '[' + LABEL[r.cls] + ' ' + src.slice(r.from, r.to) + ']';
+      pos = r.to;
+    });
+    return out + src.slice(pos);
+  }
+
+  var report = document.getElementById('report');
+  var lines = [];
+  try {
+    var src = document.getElementById('source').textContent.replace(/^\s+|\s+$/g, '');
+    var doc = { length: src.length, sliceString: function (a, b) { return src.slice(a, b); } };
+    var tree = parse(src);
+    var ext = window.__olg.buildExtension(fakeCodeMirror);
+    var view = { state: { doc: doc, tree: tree }, visibleRanges: [{ from: 0, to: src.length }] };
+    var value = ext[1].create(view);
+    var ranges = ext[1].spec.decorations(value).ranges;
+
+    var body = src.indexOf('\\begin{document}') + 16;
+    var before = ranges.filter(function (r) { return r.from < body; }).length;
+    lines.push('marks in the preamble: ' + before + ' (expect 0)');
+
+    var sec = src.indexOf('\\section');
+    var secEnd = src.indexOf('\n', sec);
+    var com = src.indexOf('%');
+    var comEnd = src.indexOf('\n', com);
+    function inside(a, b) { return ranges.filter(function (r) { return r.from >= a && r.to <= b; }).length; }
+    lines.push('marks in the section heading: ' + inside(sec, secEnd) + ' (expect 0)');
+    lines.push('marks in the comment: ' + inside(com, comEnd) + ' (expect 0)');
+    var vs = src.indexOf('\\vspace'), vsEnd = src.indexOf('}', vs) + 1;
+    lines.push('marks in \\vspace{1em}: ' + inside(vs, vsEnd) + ' (expect 0)');
+    var ct = src.indexOf('\\citet'), ctEnd = src.indexOf('}', ct) + 1;
+    lines.push('marks in \\citet{...}: ' + inside(ct, ctEnd) + ' (expect 0)');
+
+    // The plugin must give the same marks as grammar.js on the test's own mask.
+    var first = comEnd + 1;
+    var last = src.indexOf('\\end{document}');
+    var same = true, checked = 0;
+    var re = /\n[ \t]*\n/g, start = first, m;
+    var region = src.slice(first, last);
+    var cuts = [];
+    while ((m = re.exec(region))) { cuts.push([start, first + m.index]); start = first + m.index + m[0].length; }
+    cuts.push([start, last]);
+    cuts.forEach(function (c) {
+      var want = OLGrammar.analyze(mask(src.slice(c[0], c[1])), 'both')
+        .map(function (k) { return (c[0] + k.from) + '-' + (c[0] + k.to) + ':olg-' + k.kind; }).join(' ');
+      var got = ranges.filter(function (r) { return r.from >= c[0] && r.to <= c[1]; })
+        .map(function (r) { return r.from + '-' + r.to + ':' + r.cls; }).join(' ');
+      checked += 1;
+      if (want !== got) { same = false; lines.push('paragraph at ' + c[0] + ' differs', '  want: ' + want, '  got:  ' + got); }
+    });
+    lines.push('paragraphs where the plugin agrees with grammar.js: ' + (same ? 'all ' + checked : 'NOT all') + ' (expect all 3)');
+    lines.push('theme rules: ' + Object.keys(ext[0].theme).length + ' (expect 8)');
+    lines.push('', show(src, ranges));
+  } catch (e) { lines.push('FAILED: ' + (e && e.stack || e)); }
+  var mark = '@@' + 'REPORT';
+  report.textContent = mark + '-START@@\n' + lines.join('\n') + '\n' + mark + '-END@@';
+})();
+</script>
+</body>
+</html>
