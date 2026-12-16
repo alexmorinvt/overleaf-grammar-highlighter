@@ -73,6 +73,9 @@ set with a dark one. Pick the editor theme in Overleaf under **Menu → Settings
 
 - The parser works by rules on top of two part-of-speech taggers. Expect some missing colors
   and a few wrong ones, mostly in long sentences.
+- The parser also reads the short forms of notes: questions, commands, and sentences that
+  leave the subject out ("Could try a deposit."). A label that opens with a word that is also
+  a verb ("Update from the Tuesday meeting") can get a verb color by mistake.
 - The extension depends on a hook that Overleaf marks as unsupported. An Overleaf update can
   break the extension without notice.
 - The extension runs on `www.overleaf.com` only. For a self-hosted Overleaf, add its address
@@ -84,9 +87,12 @@ set with a dark one. Pick the editor theme in Overleaf under **Menu → Settings
 The tests run in headless Chrome, from Git Bash in this folder:
 
 ```bash
-./run-test.sh           # score the parser against a hand-colored sample
+./run-test.sh           # score the parser against a hand-colored sample and a set of note bullets
 ./run-test.sh plugin    # check highlight.js against a stand-in editor
+./run-test.sh bench     # score the parser on the larger labeled sets in bench/
 ```
+
+`bench/README.md` describes those sets and gives the current scores.
 
 ## Third-party code
 
