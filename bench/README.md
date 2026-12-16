@@ -8,6 +8,7 @@ Run it from Git Bash in the folder above this one:
 ```bash
 ./run-test.sh bench            # one line of scores per set
 ./run-test.sh bench notes-a    # also list the items of that set that differ from the key
+./run-test.sh neural           # the same scores with the neural tagger
 ```
 
 ## Sets
@@ -72,6 +73,16 @@ With the parser of the commit that added this folder:
 | all | 952 | 675 | 85.6 | 83.8 | 84.7 |
 
 Before the note rules, `notes-a` scored 59.1 and `notes-b` 58.9.
+
+With the neural tagger (`./run-test.sh neural`), over all 952 items:
+
+| Taggers | Right | Precision | Recall | F1 | Wrong marks |
+|---|---|---|---|---|---|
+| The two small taggers | 675 | 85.6 | 83.8 | 84.7 | 429 |
+| The neural tagger | 714 | 90.6 | 84.7 | 87.6 | 267 |
+
+The gain is largest on dense prose: `corpus-arxiv` goes from 72.1 to 88.1, and `corpus-flask`
+from 78.5 to 87.8. The note sets stay about where they were.
 
 ## Sources of the corpus
 

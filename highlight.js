@@ -20,6 +20,7 @@
     punctFill: true,     // also give each punctuation mark a pale background
     placeholders: true,  // let inline math and \citet act as an uncolored noun
     backend: 'both',     // 'both', 'wink', or 'compromise'
+    neural: true,        // also use the neural tagger: more exact, and slower. Its tags replace the back end's as they arrive.
     window: 4000,        // characters to read around the visible lines
     cacheSize: 600       // parsed paragraphs to remember
   };
@@ -128,10 +129,28 @@
     if (window.console) console.warn('[overleaf-grammar] colors are off:', error);
   }
 
+  // The neural tagger answers later. The paragraphs on screen are asked for after each
+  // pass, and painted again when their tags are in.
+  var wanted = [];
+  var version = 0;
+  var views = new Set();
+
+  function neural() {
+    var tagger = CONFIG.neural && window.__olg.tagger;
+    return !!tagger && tagger.ready();
+  }
+
+  function refresh(texts) {
+    texts.forEach(function (masked) { cache.delete(masked); });
+    version += 1;
+    views.forEach(function (view) { try { view.dispatch({}); } catch (error) { warn(error); } });
+  }
+
   function analyze(masked) {
     var hit = cache.get(masked);
+    if (neural()) wanted.push(masked);
     if (hit) { cache.delete(masked); cache.set(masked, hit); return hit; }
-    var marks = /[A-Za-z]{2}/.test(masked) ? window.OLGrammar.analyze(masked, CONFIG.backend) : [];
+    var marks = /[A-Za-z]{2}/.test(masked) ? window.OLGrammar.analyze(masked, neural() ? 'neural' : CONFIG.backend) : [];
     cache.set(masked, marks);
     if (cache.size > CONFIG.cacheSize) cache.delete(cache.keys().next().value);
     return marks;
@@ -214,6 +233,7 @@
         var tree = syntaxTree(view.state);
         if (!tree || !tree.topNode || tree.topNode.name !== 'LaTeX') return Decoration.none;
         var marks = marksFor(view.state.doc, tree, view.visibleRanges);
+        if (wanted.length) window.OLGrammar.request(wanted.splice(0), refresh);
         var ranges = [];
         for (var i = 0; i < marks.length; i++) ranges.push(deco[marks[i].kind].range(marks[i].from, marks[i].to));
         return Decoration.set(ranges, true);
@@ -224,13 +244,17 @@
     }
 
     var plugin = ViewPlugin.define(function (view) {
+      views.add(view);
       return {
         decorations: compute(view),
+        seen: version,
         update: function (update) {
-          if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+          if (update.docChanged || update.viewportChanged || this.seen !== version || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+            this.seen = version;
             this.decorations = compute(update.view);
           }
-        }
+        },
+        destroy: function () { views.delete(view); }
       };
     }, { decorations: function (value) { return value.decorations; } });
 
@@ -262,4 +286,28 @@
   window.__olg.maskParagraph = maskParagraph;
   window.__olg.marksFor = marksFor;
   window.__olg.buildExtension = buildExtension;
+
+  // ------------------------------------------------------------------ the neural tagger, from the page
+  // Overleaf's page does not allow WebAssembly. In the extension the model runs in the
+  // extension's own world (tagger-host.js), and this is the page's end of the line to it.
+  // A page that loads tagger.js itself, as the Markdown editor does, replaces this.
+  var calls = {}, count = 0, hostUp = false;
+  window.addEventListener('message', function (event) {
+    var d = event.data;
+    if (event.source !== window || !d || d.olg !== 'tags') return;
+    if (d.hello) { if (!hostUp) { hostUp = true; refresh([]); } return; }   // paint again, so that the request goes out
+    var call = calls[d.id];
+    delete calls[d.id];
+    if (call) (d.tags ? call.resolve : call.reject)(d.tags);
+  });
+  window.__olg.tagger = window.__olg.tagger || {
+    ready: function () { return hostUp; },
+    tag: function (text, words) {
+      return new Promise(function (resolve, reject) {
+        calls[++count] = { resolve: resolve, reject: reject };
+        window.postMessage({ olg: 'tag', id: count, text: text, words: words.map(function (w) { return { text: w.text, start: w.start, end: w.end }; }) }, '*');
+      });
+    }
+  };
+  window.postMessage({ olg: 'ping' }, '*');
 })();

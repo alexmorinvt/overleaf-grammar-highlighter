@@ -15,6 +15,10 @@ grammar color.
 
 The parser runs inside the browser. The extension sends nothing over the network.
 
+The colors appear at once, from two small taggers. If the neural tagger is installed, it then
+reads the visible paragraphs in the background, and the colors are painted again with its
+tags, which are more exact. See [Neural tagger](#neural-tagger).
+
 ## Install
 
 You need Chrome 111 or later.
@@ -26,10 +30,13 @@ You need Chrome 111 or later.
    git clone https://github.com/alexmorinvt/overleaf-grammar-highlighter.git
    ```
 
-2. Open `chrome://extensions` in Chrome.
-3. Turn on **Developer mode**. The switch is at the top right of the page.
-4. Click **Load unpacked** and pick the folder that holds `manifest.json`.
-5. Open a project on `https://www.overleaf.com`. If a project is open already, reload the
+2. Optional, for the [neural tagger](#neural-tagger): run `python fetch_neural.py` in the
+   folder. It downloads 45 MB once and needs only the Python standard library. Without it
+   the extension uses the two small taggers.
+3. Open `chrome://extensions` in Chrome.
+4. Turn on **Developer mode**. The switch is at the top right of the page.
+5. Click **Load unpacked** and pick the folder that holds `manifest.json`.
+6. Open a project on `https://www.overleaf.com`. If a project is open already, reload the
    tab.
 
 The colors appear in each `.tex` file after Overleaf loads the editor. Chrome keeps the
@@ -65,9 +72,31 @@ The settings are at the top of `highlight.js`.
 | `punct` | `true` | Color punctuation |
 | `punctFill` | `true` | Also give each punctuation mark a pale background |
 | `placeholders` | `true` | Let inline math and `\citet{...}` stand in as a noun, so the parser can find the verb of `$x$ converges`. They never get a color. |
+| `neural` | `true` | Use the neural tagger as well. Set it to `false` to keep the two small taggers only. |
 
 `PALETTE` holds the colors. The `light` set applies with a light editor theme and the `dark`
 set with a dark one. Pick the editor theme in Overleaf under **Menu → Settings**.
+
+## Neural tagger
+
+The two small taggers often misread dense prose: on paper abstracts that the rules were never
+tuned on, about one colored word in four is wrong. The neural tagger is a MobileBERT model
+that tags each word with its part of speech. With its tags the same rules make about a third
+fewer wrong marks over the whole benchmark, and on those abstracts about one colored word in
+twenty is wrong. `bench/README.md` has the numbers.
+
+- **Files.** The model and its runtime are 45 MB, too large for this repository.
+  `python fetch_neural.py` downloads them into `vendor/neural/` and checks each file against a
+  known hash. Without them everything works on the two small taggers.
+- **Cost.** The model starts with the first paragraph it is asked about, in about a second. A
+  sentence takes about 40 ms, or about 20 ms on a page that lets it use several threads.
+- **While you type.** The model waits for a pause of a third of a second, and then tags only
+  the sentence that changed.
+- **Where it runs.** Overleaf's page does not allow WebAssembly, so in the extension the model
+  runs in the extension's own script context (`tagger-host.js`) and passes its tags to the
+  page. Another page can load `tagger.js` itself, as the Markdown editor in the `utils`
+  repository does.
+- **If it fails.** The colors stay as the two small taggers gave them.
 
 ## Limits
 
@@ -78,6 +107,11 @@ set with a dark one. Pick the editor theme in Overleaf under **Menu → Settings
   a verb ("Update from the Tuesday meeting") can get a verb color by mistake.
 - The extension depends on a hook that Overleaf marks as unsupported. An Overleaf update can
   break the extension without notice.
+- The neural tagger was tested in the Markdown editor and on a stand-in page that sends
+  Overleaf's security policy. It was not yet tested on Overleaf itself.
+- The rules were tuned with the two small taggers. On the tuned paper sample of `test.html`
+  they score 99 with those taggers and 94.5 with the neural one, although the neural tagger
+  is better on other text.
 - The extension runs on `www.overleaf.com` only. For a self-hosted Overleaf, add its address
   to `matches` in `manifest.json`.
 - Only English prose is parsed.
@@ -90,11 +124,23 @@ The tests run in headless Chrome, from Git Bash in this folder:
 ./run-test.sh           # score the parser against a hand-colored sample and a set of note bullets
 ./run-test.sh plugin    # check highlight.js against a stand-in editor
 ./run-test.sh bench     # score the parser on the larger labeled sets in bench/
+./run-test.sh neural    # the same with the neural tagger; takes a minute, needs Python and the files of fetch_neural.py
 ```
 
 `bench/README.md` describes those sets and gives the current scores.
 
 ## Third-party code
+
+`fetch_neural.py` downloads the neural tagger's files into `vendor/neural/`, unchanged:
+
+- `model_q4.onnx` and `vocab.txt` from
+  [onnx-community/mobilebert-finetuned-pos-ONNX](https://huggingface.co/onnx-community/mobilebert-finetuned-pos-ONNX)
+  (MIT). It is a build for the browser of
+  [mrm8488/mobilebert-finetuned-pos](https://huggingface.co/mrm8488/mobilebert-finetuned-pos),
+  a part-of-speech tagger trained from Google's MobileBERT. Use this `q4` build: the
+  smaller `quantized` build of the same model gives no usable tags.
+- `ort.wasm.min.mjs`, `ort-wasm-simd-threaded.mjs` and `ort-wasm-simd-threaded.wasm` from
+  `onnxruntime-web` 1.31.1 (MIT), the runtime that runs the model.
 
 The folder `vendor/` holds two MIT-licensed libraries: `compromise` 14.21.0, and `wink-nlp`
 2.4.0 with `wink-eng-lite-web-model` 1.8.1. The unchanged downloads are in

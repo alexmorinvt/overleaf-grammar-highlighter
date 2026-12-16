@@ -10,13 +10,15 @@
 </head>
 <body>
 <h1>Grammar parser benchmark</h1>
-<p>Add <code>?show=notes-a</code> to list the items of one set that differ from the answer key.</p>
+<p>Add <code>?show=notes-a</code> to list the items of one set that differ from the answer key, and
+<code>?backend=neural</code> to use the neural tagger (served over http, with the files of <code>vendor/neural/</code>).</p>
 <pre id="report">running...</pre>
 
 <script src="../vendor/compromise.js"></script>
 <script src="../vendor/wink-nlp.js"></script>
 <script src="../vendor/wink-model.js"></script>
 <script src="../grammar.js"></script>
+<script src="../tagger.js"></script>
 <script src="notes-tuning.js"></script>
 <script src="notes-a.js"></script>
 <script src="notes-b.js"></script>
@@ -48,7 +50,7 @@
 
   function predict(text) {
     var pred = [], code = { subject: 's', verb: 'v', conj: 'c' };
-    window.OLGrammar.analyze(text, 'both').forEach(function (mk) {
+    window.OLGrammar.analyze(text, backend).forEach(function (mk) {
       if (code[mk.kind]) for (var i = mk.from; i < mk.to; i++) pred[i] = code[mk.kind];
     });
     return pred;
@@ -89,6 +91,17 @@
       pad(pct(t.right, t.right + t.missed), 8) + pad((p + r ? 200 * p * r / (p + r) : 0).toFixed(1), 7) + pad(t.extra, 13);
   }
 
+  var backend = (/backend=(\w+)/.exec(location.search) || [])[1] || 'both';
+
+  // The neural tagger answers later: start it and fetch the tags of every item before scoring.
+  function neuralTags() {
+    var T = window.__olg.tagger, texts = [];
+    window.BENCH.forEach(function (set) { set.lines.split(/\r?\n/).forEach(function (line) { if (/\S/.test(line)) texts.push(parseKey(line).src); }); });
+    return T.load({ model: '../vendor/neural/model_q4.onnx', vocab: '../vendor/neural/vocab.txt', wasm: '../vendor/neural/' })
+      .then(function () { return texts.reduce(function (p, t) { return p.then(function () { return window.OLGrammar.prepare(t); }); }, Promise.resolve()); });
+  }
+
+  function report() {
   var out = '';
   try {
     var want = (/show=([\w-]+)/.exec(location.search) || [])[1];
@@ -111,6 +124,10 @@
   } catch (e) { out = 'FAILED: ' + (e && e.stack || e); }
   var mark = '@@' + 'REPORT';
   document.getElementById('report').textContent = mark + '-START@@\n' + out + mark + '-END@@';
+  }
+
+  if (backend === 'neural') neuralTags().then(report, function (e) { document.getElementById('report').textContent = 'FAILED: ' + (e && e.stack || e); });
+  else report();
 })();
 </script>
 </body>

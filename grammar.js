@@ -5,6 +5,9 @@
  *   OLGrammar.analyze(text, backend) -> [{from, to, kind}]
  *     kind is 'subject', 'verb', 'conj', or 'punct'. Ranges do not overlap.
  *   OLGrammar.tokenize(text, backend) -> the tagged words, for tests.
+ *   OLGrammar.request(texts, done). For the `neural` back end: fetch the tags of these texts
+ *     in the background and call done(texts) as they arrive. prepare(text) fetches one, as a Promise.
+ *     pending() is the number of texts still waiting.
  *
  * The text must already have its LaTeX masked with spaces.
  * A back end tags each word with a part of speech. The rules below do the rest.
@@ -157,6 +160,60 @@
     }
     return raw;
   };
+
+  // neural: wink's words with the tags of the model in tagger.js. The model answers later, so
+  // an editor asks for the tags of its texts with request(). Until they are in, this back end
+  // gives the answer of `both`.
+  var neuralTags = new Map();
+  backends.neural = function (text) {
+    var tags = neuralTags.get(text);
+    if (!tags) return backends.both(text);
+    var raw = backends.wink(text);
+    for (var i = 0; i < raw.length; i++) raw[i].pos = tags[i];
+    return raw;
+  };
+
+  // Resolves to true once the neural tags of `text` are in, and to false if they already were.
+  function prepare(text) {
+    if (neuralTags.has(text)) return Promise.resolve(false);
+    return root.__olg.tagger.tag(text, backends.wink(text)).then(function (tags) {
+      if (neuralTags.size > 5000) neuralTags.clear();
+      neuralTags.set(text, tags);
+      return true;
+    });
+  }
+
+  // request(texts, done): fetches the neural tags of these texts in the background, one text
+  // at a time, and calls done(texts that now have tags) so that the editor can paint them
+  // again. A text that was not asked for before goes first: after an edit, that is the
+  // paragraph in hand. New texts start the work only after a pause, so that the model does
+  // not run on every key. Does nothing when tagger.js is not there or not ready.
+  var todo = [], asked = new Set(), arrived = [], notify = null, working = false, pause = 0, told = 0, failed = false;
+  function request(texts, done) {
+    var tagger = root.__olg && root.__olg.tagger;
+    if (failed || !tagger || !tagger.ready()) return;
+    var fresh = [], rest = [];
+    texts.forEach(function (t) { if (!neuralTags.has(t)) (asked.has(t) ? rest : fresh).push(t); });
+    if (asked.size > 20000) asked.clear();
+    fresh.forEach(function (t) { asked.add(t); });
+    todo = fresh.concat(rest);
+    notify = done;
+    if (fresh.length) { clearTimeout(pause); pause = setTimeout(function () { pause = 0; work(); }, 300); } else work();
+  }
+
+  function work() {
+    if (working || pause) return;
+    var text = todo.shift();
+    if (text === undefined) return;
+    working = true;
+    prepare(text).then(function (got) {
+      working = false;
+      if (got) arrived.push(text);
+      // Tell the editor at most five times a second, and once more when the work is done.
+      if (arrived.length && (!todo.length || Date.now() - told > 200)) { told = Date.now(); notify(arrived.splice(0)); }
+      setTimeout(work, 0);
+    }, function () { working = false; failed = true; todo = []; });   // the model broke: keep the answer of `both`
+  }
 
   function andBefore(raw, k, joined) {
     for (var j = k - 1; j > 0; j--) {
@@ -787,5 +844,6 @@
     return out;
   }
 
-  root.OLGrammar = { analyze: analyze, tokenize: tokenize, punctuation: punctuation, backends: backends };
+  root.OLGrammar = { analyze: analyze, tokenize: tokenize, punctuation: punctuation, backends: backends, prepare: prepare, request: request,
+    pending: function () { return todo.length + (working ? 1 : 0); } };
 })(typeof window !== 'undefined' ? window : globalThis);
