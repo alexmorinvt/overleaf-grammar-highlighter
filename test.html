@@ -26,6 +26,35 @@ In H-DIPP, <s>the target payment</s> <v>is</v> a conditional mutual information 
 <s>H-DIPP</s> <v>pays</v> a review most <c>when</c> the review that it is paired with is of its own kind. <c>When</c> a quarter of the reviews are LLM reviews, <s>a pair of LLM reviews</s> <v>expects</v> 4.136 each, a pair of careful reviews 1.157 each, <c>and</c> each review of a mixed pair 0.557 (Table~\ref{tab:pairs}). <s>A careful review</s> <v>meets</v> its own kind less often <c>as</c> the LLM share rises, <c>and</c> from a share of 11.3\% <s>H-DIPP</s> <v>pays</v> it less than an LLM review; <s>Pangram's estimate for ICLR 2026</s> <v>is</v> 21\%. <s>No multiple of the weights</s> <v>restores</v> careful review above that share, <c>because</c> a multiple raises every payment alike. <s>Weights reset for a known share</s> <v>exist</v>, <c>but</c> at a share of 21\% <s>they</s> <v>pay</v> a careful review 1.10 on average with a standard deviation of 5{,}459. <s>That spread</s> <v>rests</v> on our assumption <c>that</c> an LLM review scores the surface <c>as</c> a careful review does (Appendix~\ref{app:hdipp}).
 </script>
 
+<!-- Note bullets with the answer key, one bullet per line: questions, commands, dropped subjects, labels. -->
+<script type="text/plain" id="notes">
+<s>What other properties outside of coherence <c>and</c> availability</s> <v>could yield</v> good results?
+<v>Could take</v> properties of LLMs that are maladaptive to this problem <c>and</c> <v>form</v> the positive properties that we want from the antitheses of such properties.
+Ironically, <c>after</c> Alien Space has been published <s>this whole research idea</s> <v>may be considered</v> coherent <c>and</c> unavailable.
+<s>Which reviews</s> <v>cost</v> more?
+<c>When</c> the paper is accepted <s>we</s> <v>pay</v>.
+What <v>do</v> <s>we</s> <v>want</v>?
+What <v>did</v> <s>the reviewer</s> <v>say</v>?
+Which reviews <v>does</v> <s>the venue</s> <v>pay</v>?
+<v>Does</v> <s>the venue</s> <v>pay</v>?
+<v>Do</v> <s>we</s> <v>know</v> which reviews cost more?
+<s>We</s> <v>asked</v> which reviews cost more.
+<s>Who</s> <v>pays</v> the fee?
+<v>Take</v> the first score of each reviewer.
+<v>Review</v> the draft before Friday.
+Then <v>compare</v> it with the baseline <c>and</c> <v>plot</v> the learning curves.
+TODO: <v>run</v> the audit on 50 papers.
+For each paper, <v>take</v> the first score.
+<c>If</c> the fee fails, <v>try</v> a deposit.
+<c>Once</c> the reviewer reads the paper <s>the venue</s> <v>pays</v>.
+<v>Fixed</v> the bug in the parser.
+<v>Should work</v> on real data.
+Review process overview
+Run time per epoch: about 14 minutes
+Blocked by the missing credentials
+Tested in Chrome.
+</script>
+
 <!-- A second sample with no answer key, to check the rules on text they were not written for. -->
 <script type="text/plain" id="holdout">
 Large machine learning conferences now receive tens of thousands of submissions, and a measurable share of their reviews is written or substantially modified by large language models \citep{liang2024monitoring}. Venues have started to respond on the author side. IJCAI--ECAI 2026 introduced a USD 100 charge per submission \citep{ijcai2026cfp}, several conferences cap submissions per author \citep{cao2025dissecting}, and nominal fees are discussed as a defence against automated submission pipelines \citep{shan2026position}. On the reviewer side, ICML 2026 desk-rejected 497 submissions whose reciprocal reviewers had broken an agreed no-LLM reviewing policy \citep{icml2026violations}, and ICLR announced penalties for low-quality LLM-generated reviews \citep{iclr2025response}.
@@ -209,6 +238,20 @@ Each reviewer has an \emph{own load} $\lambda$: the reviews it owes, in units of
     return lines.join('\n');
   }
 
+  // Scores the note bullets one line at a time, as the Markdown editor passes list items.
+  function notes() {
+    var lines = document.getElementById('notes').textContent.split('\n').filter(function (l) { return /\S/.test(l); });
+    var out = ['=== notes (both) ==='], bad = 0, code = { subject: 's', verb: 'v', conj: 'c' };
+    lines.forEach(function (line, n) {
+      var key = parseKey(line.replace(/^\s+|\s+$/g, '')), pred = [], words = wordsOf(key.src);
+      OLGrammar.analyze(key.src, 'both').forEach(function (mk) { if (code[mk.kind]) for (var i = mk.from; i < mk.to; i++) pred[i] = code[mk.kind]; });
+      var gold = show(key.src, words, key.kind, 0, key.src.length), got = show(key.src, words, pred, 0, key.src.length);
+      if (gold !== got) { bad += 1; out.push('#' + (n + 1) + ' KEY:    ' + gold, '#' + (n + 1) + ' PARSER: ' + got, ''); }
+    });
+    out.push('bullets that differ from the key: ' + bad + ' of ' + lines.length, '');
+    return out.join('\n');
+  }
+
   function tags(masked, backend) {
     var words = OLGrammar.tokenize(masked, backend);
     var lines = ['=== ' + backend + ' tags ==='], line = '', sent = 0;
@@ -251,6 +294,7 @@ Each reviewer has an \emph{own load} $\lambda$: the reviews it owes, in units of
           out += '(' + backend + ' took ' + Math.round(performance.now() - t0) + ' ms for ' + masked.length + ' characters)\n\n';
         } catch (e) { out += '=== ' + backend + ' FAILED: ' + (e && e.stack || e) + '\n\n'; }
       });
+      if (mode === 'score') out += notes();
     } catch (e) { out = 'FAILED: ' + (e && e.stack || e); }
     var mark = '@@' + 'REPORT';
     report.textContent = mark + '-START@@\n' + out + mark + '-END@@';

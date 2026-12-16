@@ -26,6 +26,10 @@
   var ADVERBIAL = { 'if': 1, when: 1, once: 1, because: 1, although: 1, though: 1, 'while': 1, since: 1, unless: 1, until: 1, as: 1, after: 1, before: 1, whereas: 1, where: 1 };
   // "Whether X holds depends on Y": a clause that opens with one of these can be a subject.
   var CLAUSAL_SUBJECT = { whether: 1, what: 1, who: 1, how: 1, why: 1, whatever: 1, that: 1 };
+  // "Which reviews cost more?": one of these can open a question about the subject.
+  var QUESTION_SUBJECT = { what: 1, which: 1, who: 1, whose: 1 };
+  // "Send it to the editor.": like a determiner, one of these starts the object of a command.
+  var OBJECT_PRONOUN = { it: 1, them: 1, 'this': 1, these: 1, those: 1 };
   var NOMINATIVE = { we: 1, they: 1, it: 1, he: 1, she: 1, i: 1, you: 1 };
   var DET_PRONOUN = { each: 1, 'this': 1, these: 1, those: 1, all: 1, both: 1, some: 1, many: 1, most: 1, none: 1, one: 1, several: 1, few: 1, neither: 1, either: 1 };
   var POSSESSIVE = { its: 1, their: 1, our: 1, his: 1, her: 1, my: 1, your: 1 };
@@ -201,8 +205,15 @@
       // "IJCAI--ECAI": a dash with no space around it joins two words. It is not a clause break.
       w.punctBefore = PUNCT_GAP.test(gap) && /\s/.test(gap);
       w.commaBefore = /,/.test(gap);
+      w.colonBefore = /:/.test(gap);
       if (k && (/[.!?]/.test(gap) || /\n\s*\n/.test(gap))) sent += 1;
       w.sent = sent;
+    }
+    // Every word of a sentence that ends in a question mark gets `question`.
+    for (k = words.length - 1; k >= 0; k--) {
+      var after = words[k + 1];
+      words[k].question = after && after.sent === words[k].sent ? after.question
+        : /^[^.!]*\?/.test(text.slice(words[k].end, after ? after.start : text.length));
     }
     for (k = 0; k < words.length; k++) {
       w = words[k];
@@ -211,6 +222,10 @@
       var nNear = n && n.sent === w.sent && !n.punctBefore;
       // "low-effort reviews": a hyphenated noun before a noun describes it.
       if (w.compound && w.pos === 'NOUN' && nNear && n.pos === 'NOUN') { w.pos = 'ADJ'; continue; }
+      // "Review the draft.", "plot the learning curves": before a determiner, a word in its
+      // base form is a command, even where the tagger calls it a name or a noun.
+      var command = nNear && (n.pos === 'DET' || OBJECT_PRONOUN[n.lower]) && !/(?:s|ed|ing)$/.test(w.lower);
+      if (command && !pNear && !w.placeholder && (w.pos === 'PROPN' || w.pos === 'NOUN')) w.pos = 'VERB';
       if (w.pos !== 'VERB') continue;
       var nounNext = nNear && (n.pos === 'NOUN' || n.pos === 'PROPN' || n.pos === 'ADJ');
       if (w.compound) {
@@ -239,7 +254,7 @@
       if (spNear && sp.pos === 'ADV' && words[k - 2] && words[k - 2].sent === w.sent && !sp.punctBefore) sp = words[k - 2];
       var subjectLike = spNear && (sp.pos === 'NOUN' || sp.pos === 'PROPN' || sp.pos === 'PRON' || sp.pos === 'NUM' || sp.pos === 'SYM');
       subjectLike = subjectLike || pNear && (p.pos === 'NOUN' || p.pos === 'PROPN' || p.pos === 'PRON' || p.pos === 'NUM' || p.pos === 'SYM' || p.pos === 'AUX' || p.pos === 'PART' || p.lower === 'to');
-      if (!subjectLike && !COORD[p ? p.lower : ''] && laterVerb(words, k)) w.pos = 'NOUN';
+      if (!subjectLike && !command && !COORD[p ? p.lower : ''] && laterVerb(words, k)) w.pos = 'NOUN';
     }
     return words;
   }
@@ -473,8 +488,13 @@
       var parts = stripEdges(words, walk.span);
       var span = parts.span;
       var nearest = walk.boundary === 'VERB' ? byWord[walk.boundaryIndex] : prevInSent;
+      // "Does ...", "What do ...": no subject stands before this verb in its clause.
+      grp.lone = walk.boundary === 'SUB' || (walk.boundary !== 'VERB' && !span.length);
 
-      if (walk.boundary === 'SUB') {
+      if (walk.boundary === 'SUB' && asksForSubject(words, walk.boundaryIndex)) {
+        // "Which reviews cost more?": the question is the main clause.
+        setMain(grp, [walk.boundaryIndex].concat(span));
+      } else if (walk.boundary === 'SUB') {
         grp.status = 'sub';
         var opener = words[walk.boundaryIndex];
         if (RELATIVIZER[opener.lower]) {
@@ -498,7 +518,12 @@
       } else if (walk.boundary === 'VERB') {
         var c = -1;
         for (var s = 0; s < walk.span.length; s++) if (isCoord(words[walk.span[s]])) c = s;
-        if (c >= 0) {
+        if (nearest && nearest.lone && nearest.start === nearest.end && auxOnly(words, nearest) &&
+            words[grp.end].question && subjectOf(words, span)) {
+          // "Does the venue pay?", "What do we want?": the subject stands between the two verbs.
+          nearest.status = 'main'; nearest.marked = true; nearest.subject = null;
+          setMain(grp, subjectOf(words, span));
+        } else if (c >= 0) {
           var after = stripEdges(words, walk.span.slice(c + 1)).span;
           if (hasHead(words, after)) {
             // "... and scores are independent": a new clause after the conjunction.
@@ -530,7 +555,12 @@
         } else if (nearest && nearest.status === 'sub' && nearest.opener >= 0 && ADVERBIAL[words[nearest.opener].lower]) {
           // "once a low-effort review is cheap a careful one has to be paid for"
           var cut = restart(words, span, true);
+          // "Once the reviewer reads the paper the venue pays.": while the sentence has no
+          // main clause yet, a noun may come before the new phrase.
+          if (cut < 0 && !mainSeen) cut = restart(words, span, false);
           var tailSpan = cut > 0 ? span.slice(cut) : null;
+          // "When the paper is accepted we pay.": or the new phrase comes right after the verb.
+          if (!tailSpan && !mainSeen && span.length && span[0] === nearest.end + 1 && startsPhrase(words[span[0]])) tailSpan = span;
           if (tailSpan && hasHead(words, tailSpan)) setMain(grp, tailSpan);
         }
       } else {
@@ -551,7 +581,14 @@
             // After a comma, the verb pairs with the main verb of the sentence if there is one:
             // "describe an attack in which agents flood a venue, and discuss fees".
             var anchor = lastMain(groups, i) || prevInSent;
-            if (anchor.status === 'main') setMain(grp, null, parts.lead); else grp.status = anchor.status;
+            if (anchor.status === 'main') setMain(grp, null, parts.lead);
+            // "If the fee fails, try a deposit.": a command after an opening clause.
+            else if (!mainSeen && !parts.lead.length && droppedSubject(words, grp)) setMain(grp, null);
+            else grp.status = anchor.status;
+          } else if (!mainSeen && !parts.lead.length && droppedSubject(words, grp)) {
+            // "Take the first score.", "Could take ...", "TODO: run the audit.": a command or a
+            // note leaves its subject out.
+            setMain(grp, null);
           }
         }
       }
@@ -559,6 +596,32 @@
     }
     return info;
   }
+
+  // True when word `o` opens a direct question about its subject: "Which reviews cost more?".
+  // Only a conjunction, an adverb, or a label that ends in a colon may stand before it.
+  function asksForSubject(words, o) {
+    if (!words[o].question || !QUESTION_SUBJECT[words[o].lower]) return false;
+    for (var k = o; k > 0 && words[k - 1].sent === words[o].sent && !(words[k].punctBefore && !words[k].commaBefore); k--) {
+      if (!isCoord(words[k - 1]) && words[k - 1].pos !== 'ADV') return false;
+    }
+    return true;
+  }
+
+  // True when this verb can stand with no subject. Not in a question, not an -ing word,
+  // not a bare participle ("Blocked by ...", "Tested in Chrome."), and not the first word
+  // of a label that ends in a colon ("Run time per epoch: 14 min").
+  function droppedSubject(words, grp) {
+    var v = words[grp.end], next = words[grp.end + 1];
+    var near = !!next && next.sent === v.sent && !next.punctBefore;
+    if (v.question || /ing$/.test(v.lower)) return false;
+    if (grp.hasAux) return true;
+    if (/ed$/.test(v.lower) && (!near || next.pos === 'ADP')) return false;
+    if (near && (next.pos === 'DET' || next.pos === 'PRON')) return true;   // "Check the logs: nothing unusual."
+    for (var k = grp.end + 1; k < words.length && words[k].sent === v.sent && !words[k].punctBefore; k++);
+    return !(words[k] && words[k].sent === v.sent && words[k].colonBefore);
+  }
+
+  function startsPhrase(w) { return w.pos === 'DET' || w.pos === 'PROPN' || (w.pos === 'PRON' && !!NOMINATIVE[w.lower]); }
 
   // True when `first` is a marked verb that reads better as a participle: it ends in -ed,
   // a preposition or an adverb follows it, and `grp` comes after it with no break.
