@@ -23,7 +23,6 @@
         "https://www.overleaf.com/project/*"
       ],
       "js": [
-        "tagger.js",
         "tagger-host.js"
       ],
       "run_at": "document_start"
@@ -32,11 +31,17 @@
   "web_accessible_resources": [
     {
       "resources": [
+        "tagger-frame.html",
+        "tagger-frame.js",
+        "tagger.js",
         "vendor/neural/*"
       ],
       "matches": [
         "https://www.overleaf.com/*"
       ]
     }
-  ]
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
 }
