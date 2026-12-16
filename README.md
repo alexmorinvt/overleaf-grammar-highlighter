@@ -92,10 +92,11 @@ twenty is wrong. `bench/README.md` has the numbers.
   sentence takes about 40 ms, or about 20 ms on a page that lets it use several threads.
 - **While you type.** The model waits for a pause of a third of a second, and then tags only
   the sentence that changed.
-- **Where it runs.** Overleaf's page does not allow WebAssembly, so in the extension the model
-  runs in the extension's own script context (`tagger-host.js`) and passes its tags to the
-  page. Another page can load `tagger.js` itself, as the Markdown editor in the `utils`
-  repository does.
+- **Where it runs.** Overleaf's page does not allow WebAssembly, and Chrome applies that rule
+  to the extension's content scripts too. So the model runs in a hidden page of the extension
+  (`tagger-frame.html`) that `tagger-host.js` puts in the tab, and the tags are passed to the
+  editor from there. Another page can load `tagger.js` itself, as the Markdown editor in the
+  `utils` repository does.
 - **If it fails.** The colors stay as the two small taggers gave them.
 
 ## Limits
@@ -107,8 +108,9 @@ twenty is wrong. `bench/README.md` has the numbers.
   a verb ("Update from the Tuesday meeting") can get a verb color by mistake.
 - The extension depends on a hook that Overleaf marks as unsupported. An Overleaf update can
   break the extension without notice.
-- The neural tagger was tested in the Markdown editor and on a stand-in page that sends
-  Overleaf's security policy. It was not yet tested on Overleaf itself.
+- The neural tagger was tested in the Markdown editor. On Overleaf itself, check the Console
+  after a change: a line that starts with `[overleaf-grammar] the neural tagger failed` means
+  the colors come from the two small taggers only.
 - The rules were tuned with the two small taggers. On the tuned paper sample of `test.html`
   they score 99 with those taggers and 94.5 with the neural one, although the neural tagger
   is better on other text.
